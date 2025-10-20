@@ -1,5 +1,6 @@
 import { analyzeString } from './../utils/stringAnalyzer.js';
 import StringModel from '../models/string.model.js';
+import { parseNaturalLanguageQuery, validateFilters } from '../utils/nlpParser.js';
 
 export const createString = async (req, res) => {
   try {
@@ -107,13 +108,7 @@ export const getAllStrings = async (req, res) => {
 
     const strings = await StringModel.find(query).sort({ created_at: -1 });
 
-    if (strings.length === 0) {
-      return res.status(404).json({
-        error: 'Not Found',
-        message: 'No strings match your search criteria',
-      });
-    }
-
+    
     res.status(200).json({
       count: strings.length,
       data: strings.map((s) => ({
@@ -133,6 +128,109 @@ export const getAllStrings = async (req, res) => {
     res
       .status(500)
       .json({ message: 'An error occurred while retrieving strings' });
+  }
+};
+
+export const filterByNaturalLanguage = async (req, res) => {
+  try {
+    const { query } = req.query;
+
+    
+    if (!query) {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'Missing "query" parameter'
+      });
+    }
+
+    
+    const parsedFilters = parseNaturalLanguageQuery(query);
+
+   
+    const validation = validateFilters(parsedFilters);
+
+    if (!validation.valid) {
+      if (Object.keys(parsedFilters).length === 0) {
+        return res.status(400).json({
+          error: 'Bad Request',
+          message: 'Unable to parse natural language query'
+        });
+      }
+    
+      return res.status(422).json({
+        error: 'Unprocessable Entity',
+        message: validation.error
+      });
+    }
+
+    
+    const dbQuery = {};
+
+    if (parsedFilters.is_palindrome !== undefined) {
+      dbQuery['properties.is_palindrome'] = parsedFilters.is_palindrome;
+    }
+
+    if (parsedFilters.min_length !== undefined) {
+      dbQuery['properties.length'] = { 
+        ...dbQuery['properties.length'], 
+        $gte: parsedFilters.min_length 
+      };
+    }
+
+    if (parsedFilters.max_length !== undefined) {
+      dbQuery['properties.length'] = { 
+        ...dbQuery['properties.length'], 
+        $lte: parsedFilters.max_length 
+      };
+    }
+
+    if (parsedFilters.word_count !== undefined) {
+      dbQuery['properties.word_count'] = parsedFilters.word_count;
+    }
+
+    if (parsedFilters.contains_character !== undefined) {
+      dbQuery.value = { 
+        $regex: parsedFilters.contains_character, 
+        $options: 'i' 
+      };
+    }
+
+    
+    const strings = await StringModel.find(dbQuery).sort({ created_at: -1 });
+
+    
+    const formattedStrings = strings.map(str => ({
+      id: str.id,
+      value: str.value,
+      properties: {
+        length: str.properties.length,
+        is_palindrome: str.properties.is_palindrome,
+        unique_characters: str.properties.unique_characters,
+        word_count: str.properties.word_count,
+        sha256_hash: str.properties.sha256_hash,
+        character_frequency_map: Object.fromEntries(
+          str.properties.character_frequency_map
+        ),
+      },
+      created_at: str.created_at,
+    }));
+
+    
+    return res.status(200).json({
+      data: formattedStrings,
+      count: formattedStrings.length,
+      interpreted_query: {
+        original: query,
+        parsed_filters: parsedFilters
+      }
+    });
+
+  } catch (error) {
+    console.error('Error in filterByNaturalLanguage:', error);
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'An error occurred while processing the query'
+    });
   }
 };
 

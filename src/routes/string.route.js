@@ -4,11 +4,21 @@ import {
   getAllStrings,
   getStringByValue,
   deleteStringByValue,
+  filterByNaturalLanguage,
 } from '../controllers/string.controller.js';
 
 const router = express.Router();
 
-router.route('/').post(createString).get(getAllStrings);
-router.route('/:value').get(getStringByValue).delete(deleteStringByValue);
+router.post('/strings', createString);
+
+router.get('/strings/filter-by-natural-language', filterByNaturalLanguage);
+
+router.get('/strings', getAllStrings);
+
+
+router.get('/strings/:value', getStringByValue);
+
+router.delete('/strings/:value', deleteStringByValue);
+
 
 export default router;

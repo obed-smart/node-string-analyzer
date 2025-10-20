@@ -4,10 +4,13 @@ const app = express();
 
 app.use(express.json());
 
-app.get('/', (req, res) => {
-  res.send('String Analyzer API is running');
+app.get('/health', (req, res) => {
+  res.json({
+    message: 'String Analyzer API',
+    status: 'running',
+  });
 });
 
-app.use('/api/v1/strings', stringRoutes);
+app.use('/', stringRoutes);
 
 export default app;
